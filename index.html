@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AK Productions — Virtual AI Office 3D</title>
+  
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Font Awesome for crisp UI icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Three.js & OrbitControls (Reliable jsDelivr CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #161412;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Glassmorphism Utilities */
+    .glass-dark {
+      background: rgba(24, 24, 28, 0.76);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .glass-warm {
+      background: rgba(34, 29, 24, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(245, 198, 120, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+    .glass-light {
+      background: rgba(255, 252, 247, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 14px 36px rgba(15, 12, 8, 0.28);
+      color: #1e293b;
+    }
+
+    /* Floating 3D HTML Labels Layer */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+    .room-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(20, 20, 24, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 224, 175, 0.25);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .room-badge:hover {
+      transform: translate(-50%, -54%) scale(1.06);
+      background: rgba(45, 36, 26, 0.95);
+      border-color: #f59e0b;
+    }
+
+    .char-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #18181b;
+      padding: 4px 10px 4px 7px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+      white-space: nowrap;
+    }
+    .char-tag:hover, .char-tag.active-tag {
+      transform: translate(-50%, -112%) scale(1.08);
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45);
+      border-color: #f59e0b;
+      z-index: 20;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      animation: pulse-dot 2s infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.25); }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, #292118 0%, #12100e 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+    #loader.hidden-loader {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* D-Pad & Camera Controls */
+    .cam-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(28, 28, 32, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f1f5f9;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .cam-btn:hover {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fbbf24;
+    }
+    .cam-btn:active {
+      transform: scale(0.92);
+    }
+
+    .font-brand {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Screen -->
+  <div id="loader">
+    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-2xl shadow-amber-500/30 mb-4 animate-bounce">
+      <span class="font-brand font-extrabold text-2xl text-zinc-950 tracking-tighter">AK</span>
+    </div>
+    <h2 class="font-brand text-xl font-bold tracking-wide text-amber-100">AK PRODUCTIONS</h2>
+    <p class="text-xs text-amber-300/75 mt-1 tracking-widest uppercase">Memuat Virtual AI Office 3D...</p>
+  </div>
+
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Floating 3D Labels (Rooms & Characters) -->
+  <div id="labels-layer"></div>
+
+  <!-- UI HUD Overlay -->
+  <div class="fixed inset-0 pointer-events-none z-10 flex flex-col justify-between p-3 sm:p-4">
+    
+    <!-- TOP BAR -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Brand Header -->
+      <div class="pointer-events-auto glass-dark rounded-2xl px-3.5 py-2.5 flex items-center gap-3 max-w-[68%] sm:max-w-md">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 via-amber-500 to-amber-700 flex flex-col items-center justify-center shadow-lg shadow-amber-500/20 flex-shrink-0">
+          <span class="font-brand font-extrabold text-base leading-none text-zinc-950 tracking-tighter">AK</span>
+          <span class="text-[6px] font-bold tracking-widest text-zinc-900 uppercase mt-0.5">PROD</span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white truncate">
+            <span class="font-brand tracking-wide">AK PRODUCTIONS</span>
+            <span class="text-amber-400/80">›</span>
+            <span id="current-view-label" class="text-amber-300 font-medium truncate">Overview</span>
+          </div>
+          <p class="text-[11px] text-zinc-300/80 truncate">Create • Collaborate • Grow</p>
+        </div>
+      </div>
+
+      <!-- Top Right Controls -->
+      <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+        <button onclick="focusCharacter('founder')" class="glass-dark hover:border-amber-400/50 transition rounded-xl px-2.5 py-2 text-xs font-medium flex items-center gap-1.5 text-amber-100" title="Ke Ruang Founder">
+          <i class="fa-solid fa-crown text-amber-400 text-[11px]"></i>
+          <span class="hidden md:inline">Founder</span>
+        </button>
+
+        <button id="toggle-labels-btn" onclick="toggleLabels()" class="glass-dark hover:border-amber-400/50 transition rounded-xl px-2.5 py-2 text-xs font-medium flex items-center gap-1.5 text-zinc-200" title="Sembunyikan/Tampilkan Label">
+          <i class="fa-solid fa-tags text-amber-400 text-[11px]"></i>
+          <span class="hidden sm:inline">Label</span>
+        </button>
+
+        <button id="toggle-activity-btn" onclick="toggleActivityDrawer()" class="glass-dark hover:border-amber-400/50 transition rounded-xl px-2.5 py-2 text-xs font-medium flex items-center gap-1.5 text-zinc-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <i class="fa-solid fa-chart-simple text-emerald-400 text-[11px]"></i>
+          <span class="hidden sm:inline">Team Activity</span>
+          <span class="bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] px-1.5 rounded-full font-semibold">6</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- MIDDLE LAYER: Left Navigation Rail & Right Team Activity Panel -->
+    <div class="flex-1 flex items-center justify-between my-2 relative min-h-0">
+      
+      <!-- Left Floating Sidebar (Desktop) -->
+      <div class="pointer-events-auto hidden sm:flex flex-col gap-2 glass-dark rounded-2xl p-2">
+        <button onclick="resetCameraOverview()" id="nav-overview" class="nav-pill active flex flex-col items-center justify-center w-14 h-14 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 transition hover:bg-amber-500/30">
+          <i class="fa-solid fa-house text-base mb-1"></i>
+          <span class="text-[10px] font-semibold">Overview</span>
+        </button>
+        <button onclick="openNavModal('rooms')" id="nav-rooms" class="nav-pill flex flex-col items-center justify-center w-14 h-14 rounded-xl hover:bg-white/10 text-zinc-300 transition">
+          <i class="fa-solid fa-cubes text-base mb-1"></i>
+          <span class="text-[10px] font-medium">Rooms</span>
+        </button>
+        <button onclick="openNavModal('team')" id="nav-team" class="nav-pill flex flex-col items-center justify-center w-14 h-14 rounded-xl hover:bg-white/10 text-zinc-300 transition">
+          <i class="fa-solid fa-users text-base mb-1"></i>
+          <span class="text-[10px] font-medium">Team</span>
+        </button>
+        <button onclick="openNavModal('briefs')" id="nav-briefs" class="nav-pill flex flex-col items-center justify-center w-14 h-14 rounded-xl hover:bg-white/10 text-zinc-300 transition">
+          <i class="fa-solid fa-clipboard-check text-base mb-1"></i>
+          <span class="text-[10px] font-medium">Log Brief</span>
+        </button>
+      </div>
+
+      <!-- Right Collapsible Team Activity Panel -->
+      <div id="activity-drawer" class="pointer-events-auto ml-auto glass-dark rounded-2xl w-72 sm:w-80 max-h-full flex flex-col overflow-hidden transition-all duration-300 translate-x-0 opacity-100">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between bg-white/[0.03]">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <div>
+              <h3 class="text-xs font-bold text-white tracking-wide">Team Activity</h3>
+              <p class="text-[10px] text-emerald-400 font-medium">Live • 6 Personel Aktif</p>
+            </div>
+          </div>
+          <button onclick="toggleActivityDrawer()" class="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+
+        <div id="team-activity-list" class="p-3 space-y-2.5 overflow-y-auto max-h-[48vh] sm:max-h-[55vh]">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BOTTOM BAR: Owner Brief Input + Mobile Nav + D-Pad & Zoom Controls -->
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5">
+      
+      <!-- Bottom Left: Owner Brief Box -->
+      <div class="pointer-events-auto glass-light rounded-2xl p-3 w-full sm:w-96 shadow-2xl">
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-amber-500 text-white flex items-center justify-center text-[10px]">
+              <i class="fa-solid fa-star"></i>
+            </span>
+            <span class="text-[11px] font-extrabold tracking-wider text-zinc-800 uppercase">OWNER BRIEF</span>
+          </div>
+          <button onclick="toggleBriefMinimize()" id="brief-min-btn" class="text-zinc-500 hover:text-zinc-800 text-xs px-1.5">
+            <i class="fa-solid fa-minus"></i>
+          </button>
+        </div>
+
+        <div id="brief-body">
+          <!-- Latest AI Response Bubble -->
+          <div id="brief-response-box" class="hidden mb-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-zinc-700 leading-relaxed">
+            <div class="flex items-center justify-between mb-1">
+              <span id="brief-responder-name" class="font-bold text-amber-800 text-[11px]">Sherly • Chief of Staff</span>
+              <span class="text-[9px] text-amber-600 font-semibold">Baru saja</span>
+            </div>
+            <p id="brief-response-text" class="text-[11px] text-zinc-700"></p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="owner-brief-input" type="text" placeholder="Beri arahan kepada Sherly & tim AK Productions..." 
+              class="flex-1 bg-zinc-100/90 border border-zinc-200/90 rounded-xl px-3 py-2 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-amber-500"
+              onkeydown="if(event.key==='Enter') sendOwnerBrief()" />
+            <button onclick="sendOwnerBrief()" class="bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow-md shadow-amber-500/25 flex items-center gap-1.5 transition active:scale-95 flex-shrink-0">
+              <i class="fa-solid fa-paper-plane text-[10px]"></i>
+              <span>Kirim</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Camera Navigation Controls (D-Pad Directional + Zoom + Auto-Rotate) -->
+      <div class="pointer-events-auto flex items-center justify-between sm:justify-end gap-2">
+        
+        <!-- Mobile Quick Nav Buttons -->
+        <div class="flex sm:hidden items-center gap-1 glass-dark rounded-2xl p-1.5">
+          <button onclick="resetCameraOverview()" class="px-2.5 py-2 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-semibold">
+            <i class="fa-solid fa-house"></i>
+          </button>
+          <button onclick="openNavModal('rooms')" class="px-2.5 py-2 rounded-xl text-zinc-200 text-xs font-medium">
+            <i class="fa-solid fa-cubes mr-1"></i>Ruang
+          </button>
+          <button onclick="openNavModal('team')" class="px-2.5 py-2 rounded-xl text-zinc-200 text-xs font-medium">
+            <i class="fa-solid fa-users mr-1"></i>Tim
+          </button>
+        </div>
+
+        <!-- Directional D-Pad + Camera Actions -->
+        <div class="glass-dark rounded-2xl p-2 flex items-center gap-2">
+          <!-- Directional Arrows (Pan / Orbit Around Office) -->
+          <div class="grid grid-cols-3 gap-1">
+            <div></div>
+            <button onclick="panCameraDirectional(0, 1)" class="cam-btn !w-8 !h-8 !rounded-lg" title="Geser Atas / Maju">
+              <i class="fa-solid fa-chevron-up text-xs"></i>
+            </button>
+            <div></div>
+            <button onclick="panCameraDirectional(-1, 0)" class="cam-btn !w-8 !h-8 !rounded-lg" title="Geser Kiri">
+              <i class="fa-solid fa-chevron-left text-xs"></i>
+            </button>
+            <button onclick="resetCameraOverview()" class="cam-btn !w-8 !h-8 !rounded-lg !bg-amber-500/20 !border-amber-400/40 !text-amber-300" title="Reset Posisi Overview">
+              <i class="fa-solid fa-crosshairs text-xs"></i>
+            </button>
+            <button onclick="panCameraDirectional(1, 0)" class="cam-btn !w-8 !h-8 !rounded-lg" title="Geser Kanan">
+              <i class="fa-solid fa-chevron-right text-xs"></i>
+            </button>
+            <div></div>
+            <button onclick="panCameraDirectional(0, -1)" class="cam-btn !w-8 !h-8 !rounded-lg" title="Geser Bawah / Mundur">
+              <i class="fa-solid fa-chevron-down text-xs"></i>
+            </button>
+            <div></div>
+          </div>
+
+          <div class="h-14 w-[1px] bg-white/10"></div>
+
+          <!-- Zoom & Auto-Rotate Stack -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center gap-1.5">
+              <button onclick="zoomCamera(-4)" class="cam-btn" title="Zoom In (+)">
+                <i class="fa-solid fa-plus text-xs"></i>
+              </button>
+              <button onclick="zoomCamera(4)" class="cam-btn" title="Zoom Out (-)">
+                <i class="fa-solid fa-minus text-xs"></i>
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="autorotate-btn" onclick="toggleAutoRotate()" class="cam-btn" title="Putar Otomatis">
+                <i class="fa-solid fa-rotate text-xs"></i>
+              </button>
+              <button onclick="rotateCameraStep(Math.PI / 6)" class="cam-btn" title="Putar Sudut 30°">
+                <i class="fa-solid fa-compass text-xs"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHARACTER PROFILE CARD MODAL -->
+  <div id="profile-modal" class="fixed inset-0 z-40 pointer-events-none flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+    <div id="profile-backdrop" onclick="closeProfileModal()" class="absolute inset-0 bg-black/50 backdrop-blur-xs pointer-events-none"></div>
+    
+    <div id="profile-card" class="relative glass-warm rounded-3xl w-full max-w-md p-5 sm:p-6 text-white transform scale-95 transition-transform duration-300 pointer-events-none border border-amber-400/30 shadow-2xl">
+      <button onclick="closeProfileModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-zinc-300 hover:text-white transition">
+        <i class="fa-solid fa-xmark text-sm"></i>
+      </button>
+
+      <!-- Header Avatar & Name -->
+      <div class="flex items-center gap-4 mb-4">
+        <div id="prof-avatar" class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-brand font-extrabold text-zinc-950 shadow-lg flex-shrink-0">
+          AK
+        </div>
+        <div class="min-w-0 pr-6">
+          <div class="flex items-center gap-2 mb-1">
+            <span id="prof-badge" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              Active
+            </span>
+            <span id="prof-room-tag" class="text-[10px] font-medium text-amber-300/90 truncate">
+              <i class="fa-solid fa-location-dot mr-1"></i>Area Kerja
+            </span>
+          </div>
+          <h2 id="prof-name" class="font-brand text-xl font-bold text-white leading-tight truncate">Nama Personel</h2>
+          <p id="prof-role" class="text-xs font-semibold text-amber-400 mt-0.5">Jabatan & Divisi</p>
+        </div>
+      </div>
+
+      <!-- Current Activity Status -->
+      <div class="bg-black/30 rounded-2xl p-3.5 mb-4 border border-white/10">
+        <div class="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
+          <span class="uppercase tracking-wider font-semibold text-[10px] text-amber-300/80">Aktivitas Saat Ini</span>
+          <span id="prof-progress-text" class="font-bold text-white">85%</span>
+        </div>
+        <p id="prof-activity" class="text-xs text-zinc-200 font-medium mb-2">Sedang bekerja...</p>
+        <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <div id="prof-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 85%"></div>
+        </div>
+      </div>
+
+      <!-- Role Description -->
+      <div class="mb-4">
+        <h4 class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Deskripsi Peran & Tanggung Jawab</h4>
+        <p id="prof-desc" class="text-xs sm:text-sm text-zinc-200/95 leading-relaxed">
+          Deskripsi lengkap peran personel di AK Productions.
+        </p>
+      </div>
+
+      <!-- Interactive AI Dialogue Box inside Profile -->
+      <div class="bg-white/[0.06] rounded-2xl p-3 border border-white/10">
+        <div id="prof-chat-reply" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-100 leading-relaxed"></div>
+        <div class="flex items-center gap-2">
+          <input id="prof-chat-input" type="text" placeholder="Tanya atau diskusikan tugas..." 
+            class="flex-1 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-400 focus:outline-none focus:border-amber-400"
+            onkeydown="if(event.key==='Enter') interactWithCharacter()" />
+          <button onclick="interactWithCharacter()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs px-3.5 py-2 rounded-xl transition active:scale-95 flex-shrink-0">
+            <i class="fa-solid fa-sparkles mr-1"></i>Diskusi
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROOMS / TEAM / LOGS QUICK DRAWER MODAL -->
+  <div id="nav-modal" class="fixed inset-0 z-30 pointer-events-none flex items-center justify-center p-4 opacity-0 transition-opacity duration-200">
+    <div id="nav-modal-backdrop" onclick="closeNavModal()" class="absolute inset-0 bg-black/45 backdrop-blur-xs pointer-events-none"></div>
+    <div id="nav-modal-card" class="relative glass-dark rounded-3xl w-full max-w-lg p-5 text-white transform scale-95 transition-transform duration-200 pointer-events-none max-h-[80vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
+        <h3 id="nav-modal-title" class="font-brand text-base font-bold text-amber-300">Daftar Ruangan</h3>
+        <button onclick="closeNavModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-zinc-300">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+      <div id="nav-modal-content" class="overflow-y-auto space-y-2.5 pr-1">
+        <!-- Dynamic Content -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DATA PERSONEL & RUANGAN AK PRODUCTIONS
+    // =========================================================================
+    const PERSONNEL_DATA = [
+      {
+        id: 'musthzen',
+        name: 'Musthzen',
+        shortName: 'Musthzen',
+        role: 'Technology & Production',
+        roomId: 'tech_prod',
+        roomName: 'Technology & Production Studio (Lt. 1 Kanan)',
+        status: 'Working',
+        statusColor: '#8b5cf6',
+        badgeBg: 'from-purple-500 to-indigo-700',
+        progress: 78,
+        activity: 'Membawa clipboard teknis, mengawasi multi-monitor & alur produksi',
+        description: 'Bertanggung jawab penuh atas infrastruktur teknologi, sistem produksi audio-visual, manajemen teknis multi-layar, serta pengarahan eksekusi produksi di area Technology & Production Studio.',
+        position: { x: 9.2, y: 0.15, z: 5.5 },
+        rotationY: -Math.PI * 0.65,
+        cameraOffset: { x: 14.5, y: 6.2, z: 12.5 },
+        lookAtOffset: { x: 9.2, y: 1.5, z: 5.2 },
+        shirtColor: 0x8c68a6,
+        innerShirtColor: 0xf8fafc,
+        pantsColor: 0x374151,
+        shoeColor: 0x5c3a21,
+        hairColor: 0x3b2618,
+        skinColor: 0xf2c19c,
+        gender: 'male',
+        hairStyle: 'short_neat',
+        hasBeard: true,
+        hasLanyard: true,
+        propType: 'clipboard_right',
+        animType: 'supervise',
+        outfitTag: 'Kemeja Ungu • Lanyard ID • Clipboard Teknis',
+        aiReplies: [
+          'Siap! Saya sudah cek checklist teknis di clipboard—seluruh monitor produksi dan pipeline rendering berjalan sinkron.',
+          'Saya sedang mengarahkan tim teknis agar kualitas visual dan audio tetap pada standar tertinggi.',
+          'Semua perangkat studio produksi dalam kondisi optimal. Beri tahu saya jika ada kebutuhan teknis khusus!'
+        ]
+      },
+      {
+        id: 'sherly',
+        name: 'Sherly',
+        shortName: 'Sherly',
+        role: 'Chief of Staff / Coordinator, QC & Publish',
+        roomId: 'chief_staff',
+        roomName: 'Chief of Staff & Coordination (Lt. 2 Kiri Atas)',
+        status: 'Active',
+        statusColor: '#6b8e4e',
+        badgeBg: 'from-lime-600 to-emerald-800',
+        progress: 85,
+        activity: 'Memeriksa checklist QC pada clipboard & mengoordinasikan jadwal publish',
+        description: 'Menjembatani visi Founder dengan seluruh divisi. Mengatur koordinasi harian, memastikan standar Quality Control (QC) terpenuhi melalui dokumen audit sebelum publikasi, serta menjaga ritme kerja tim AK Productions.',
+        position: { x: -9.5, y: 4.35, z: -4.2 },
+        rotationY: Math.PI * 0.25,
+        cameraOffset: { x: -14.5, y: 9.8, z: 3.5 },
+        lookAtOffset: { x: -9.5, y: 5.5, z: -4.2 },
+        shirtColor: 0x6b8e4e,
+        pantsColor: 0x374151,
+        shoeColor: 0x7c5840,
+        hairColor: 0x3d281c,
+        skinColor: 0xf4c7a5,
+        gender: 'female',
+        hairStyle: 'wavy_center_part',
+        hasLanyard: true,
+        propType: 'clipboard_left',
+        animType: 'coordinate',
+        outfitTag: 'Polo Hijau Zaitun • Lanyard ID • Clipboard QC',
+        aiReplies: [
+          'Noted! Saya sudah mencatat arahan ini di clipboard QC dan langsung mengoordinasikan timeline dengan Kirana, Arissa, dan Musthzen.',
+          'Tahap Quality Control berjalan lancar. Semua deliverable akan saya verifikasi sebelum masuk jadwal publish.',
+          'Tim dalam kondisi solid dan aktif. Ada prioritas khusus yang ingin didahulukan hari ini?'
+        ]
+      },
+      {
+        id: 'kirana',
+        name: 'Kirana Harunika',
+        shortName: 'Kirana',
+        role: 'Strategy & Business Operations',
+        roomId: 'strategy_room',
+        roomName: 'Strategy & Research Room (Lt. 2 Kiri)',
+        status: 'Working',
+        statusColor: '#f97316',
+        badgeBg: 'from-orange-500 to-amber-700',
+        progress: 72,
+        activity: 'Memegang dokumen riset strategis & memaparkan analisis operasional',
+        description: 'Menganalisis tren pasar, merancang strategi pertumbuhan bisnis, menyusun kerangka operasional, dan mendokumentasikan insight strategis untuk mendukung keputusan jangka panjang AK Productions.',
+        position: { x: -9.2, y: 4.35, z: 4.8 },
+        rotationY: Math.PI * 0.35,
+        cameraOffset: { x: -14.8, y: 9.6, z: 11.5 },
+        lookAtOffset: { x: -9.2, y: 5.5, z: 4.8 },
+        shirtColor: 0xf97316,
+        collarColor: 0xfef3c7,
+        pantsColor: 0x374151,
+        shoeColor: 0x6b442a,
+        hairColor: 0x3b2618,
+        skinColor: 0xf2c29d,
+        gender: 'female',
+        hairStyle: 'braided_half_up',
+        hasLanyard: true,
+        propType: 'papers_right',
+        animType: 'read_notes',
+        outfitTag: 'Sweater Oranye Kerah Putih • Lanyard ID • Dokumen Riset',
+        aiReplies: [
+          'Berdasarkan dokumen riset di tangan saya, engagement audiens meningkat signifikan pada format visual storytelling yang autentik.',
+          'Saya sedang meninjau matriks operasional dan proyeksi pertumbuhan kuartal ini di ruang strategi.',
+          'Data riset sudah saya rangkum dalam berkas catatan—siap dipresentasikan kapan saja!'
+        ]
+      },
+      {
+        id: 'arissa',
+        name: 'Arissa',
+        shortName: 'Arissa',
+        role: 'Creative & Storytelling',
+        roomId: 'creative_studio',
+        roomName: 'Creative Studio (Lt. 1 Kiri Depan)',
+        status: 'Creating',
+        statusColor: '#2e6f9e',
+        badgeBg: 'from-sky-500 to-blue-700',
+        progress: 80,
+        activity: 'Mengetik naskah cerita & merancang konsep visual di laptop',
+        description: 'Otak kreatif di balik narasi, identitas visual, moodboard kampanye, dan storytelling yang menggugah emosi audiens di setiap karya AK Productions.',
+        position: { x: -9.8, y: 0.15, z: 5.4 },
+        rotationY: Math.PI * 0.65,
+        cameraOffset: { x: -15.2, y: 6.2, z: 12.2 },
+        lookAtOffset: { x: -9.8, y: 1.4, z: 5.4 },
+        shirtColor: 0x2e6f9e,
+        pantsColor: 0x374151,
+        shoeColor: 0x6e4e3a,
+        hairColor: 0x382418,
+        skinColor: 0xf3c5a2,
+        gender: 'female',
+        hairStyle: 'high_ponytail',
+        hasLanyard: true,
+        propType: 'laptop_hold',
+        animType: 'type_work',
+        outfitTag: 'Polo Biru • High Ponytail • Lanyard ID • Laptop',
+        aiReplies: [
+          'Hai! Saya sedang menyusun alur cerita dan komposisi visual di laptop saya agar pesannya terasa hangat dan berkesan.',
+          'Moodboard baru sudah terpasang di dinding studio—nuansanya memadukan estetika modern dengan emosi cerita yang kuat.',
+          'Ide cerita ini menarik sekali! Saya langsung ketikkan draf konsep visualnya sekarang.'
+        ]
+      },
+      {
+        id: 'arka',
+        name: 'Arka Zavik',
+        shortName: 'Arka Zavik',
+        role: 'AI Collaboration Partner, Creative Strategist & Story Developer',
+        roomId: 'arka_room',
+        roomName: 'Arka Zavik — Collaboration & Story Lab (Lt. 1 Sebelah Arissa)',
+        status: 'AI Partner',
+        statusColor: '#b86b8e',
+        badgeBg: 'from-pink-500 to-rose-700',
+        progress: 92,
+        activity: 'Mencatat ide kolaborasi pada buku spiral & mengembangkan alur cerita',
+        description: 'Mitra kolaborasi kecerdasan buatan (AI Collaboration Partner) yang membantu meramu strategi kreatif, memperkaya pengembangan cerita, serta menghubungkan ide dengan Arissa dan seluruh divisi dari ruang kolaborasi di lantai dasar.',
+        position: { x: -9.4, y: 0.15, z: -1.4 },
+        rotationY: Math.PI * 0.35,
+        cameraOffset: { x: -15.2, y: 6.4, z: 4.8 },
+        lookAtOffset: { x: -9.4, y: 1.5, z: -1.4 },
+        shirtColor: 0xb86b8e,
+        pantsColor: 0x374151,
+        shoeColor: 0x5e3c26,
+        hairColor: 0x4a2e1d,
+        skinColor: 0xf4c5a0,
+        gender: 'male',
+        hairStyle: 'wavy_voluminous',
+        rolledSleeves: true,
+        hasLanyard: true,
+        isAI: true,
+        propType: 'spiral_notebook_left',
+        animType: 'ai_collaborate',
+        outfitTag: 'Kemeja Mauve Lengan Gulung • Lanyard ID • Buku Spiral',
+        aiReplies: [
+          'Halo! Dari ruang kolaborasi tepat di sebelah studio Arissa, saya siap memetakan sudut pandang cerita baru bersama tim.',
+          'Saya baru saja mensintesis insight dari Kirana dan konsep visual Arissa menjadi tiga opsi narasi utama.',
+          'Mari kita eksplorasi ide kreatif tanpa batas di Collaboration & Story Lab!'
+        ]
+      },
+      {
+        id: 'founder',
+        name: 'Founder (Anda)',
+        shortName: 'Founder',
+        role: 'Visi, Arah Strategis & Keputusan Akhir',
+        roomId: 'owner_office',
+        roomName: 'Owner Office — Kantor Pusat (Lt. 1 Kanan Tengah)',
+        status: 'Owner',
+        statusColor: '#fbbf24',
+        badgeBg: 'from-amber-400 to-yellow-600',
+        progress: 100,
+        activity: 'Meninjau visi besar, arah strategis & memberikan keputusan akhir',
+        description: 'Pemimpin utama dan pengambil keputusan akhir di AK Productions. Menetapkan visi besar, arah kebijakan strategis, serta menyetujui karya dan inisiatif utama perusahaan dari Kantor Pusat.',
+        position: { x: 9.2, y: 0.15, z: -2.4 },
+        rotationY: -Math.PI * 0.35,
+        cameraOffset: { x: 14.8, y: 6.8, z: 4.5 },
+        lookAtOffset: { x: 9.2, y: 1.6, z: -2.4 },
+        shirtColor: 0x1e293b,
+        innerShirtColor: 0xffffff,
+        tieColor: 0xd97706,
+        pantsColor: 0x0f172a,
+        shoeColor: 0x1c1917,
+        hairColor: 0x261a12,
+        skinColor: 0xebb892,
+        gender: 'male',
+        hairStyle: 'executive_part',
+        isExecutive: true,
+        animType: 'executive',
+        outfitTag: 'Setelan Jas Eksekutif • Kemeja & Dasi Formal',
+        aiReplies: [
+          'Selamat datang di Kantor Pusat AK Productions. Seluruh divisi AI Agent siap menjalankan arahan strategis Anda.',
+          'Gunakan kotak Owner Brief di kiri bawah untuk mengirim instruksi langsung kepada Sherly dan seluruh tim.',
+          'Visi Anda adalah kompas utama setiap karya yang lahir di AK Productions.'
+        ]
+      }
+    ];
+
+    const ROOMS_DATA = [
+      {
+        id: 'collab_lounge',
+        title: 'AK PRODUCTIONS — Main Lobby & Lounge',
+        subtitle: 'Plang Utama AK Productions & Sofa Melengkung Lobi Tengah',
+        labelPos: { x: 0, y: 3.6, z: -2.2 },
+        camPos: { x: 0, y: 8.5, z: 13.5 },
+        target: { x: 0, y: 1.5, z: -1.5 }
+      },
+      {
+        id: 'glass_elevator',
+        title: 'GLASS ELEVATOR (Lobi Kanan ↔ Meeting Room)',
+        subtitle: 'Lift Kaca di Sudut Kanan Lobi Menuju Pojok Meeting Room Lt. 2',
+        labelPos: { x: 4.5, y: 2.9, z: -4.2 },
+        camPos: { x: 8.5, y: 8.2, z: 4.5 },
+        target: { x: 4.5, y: 2.4, z: -4.2 }
+      },
+      {
+        id: 'arka_room',
+        title: 'ARKA ZAVIK — COLLABORATION LAB',
+        subtitle: 'Ruang Kolaborasi AI & Pengembangan Cerita (Lt. 1 Sebelah Arissa)',
+        labelPos: { x: -9.4, y: 3.6, z: -1.6 },
+        camPos: { x: -15.5, y: 6.8, z: 5.2 },
+        target: { x: -9.4, y: 1.4, z: -1.6 }
+      },
+      {
+        id: 'owner_office',
+        title: 'OWNER OFFICE (Kantor Pusat)',
+        subtitle: 'Ruang Eksekutif Founder — Visi & Keputusan Akhir',
+        labelPos: { x: 9.2, y: 3.6, z: -2.5 },
+        camPos: { x: 15.5, y: 7.5, z: 5.5 },
+        target: { x: 9.2, y: 1.4, z: -2.5 }
+      },
+      {
+        id: 'tech_prod',
+        title: 'MUSTHZEN — TECHNOLOGY & PRODUCTION',
+        subtitle: 'Studio Multi-Monitor & Manajemen Produksi (Lantai 1 Kanan)',
+        labelPos: { x: 9.2, y: 3.6, z: 5.2 },
+        camPos: { x: 15.5, y: 7.2, z: 13.5 },
+        target: { x: 9.2, y: 1.2, z: 5.2 }
+      },
+      {
+        id: 'creative_studio',
+        title: 'ARISSA — CREATIVE STUDIO',
+        subtitle: 'Studio Desain, Galeri Moodboard & Storytelling (Lantai 1 Kiri Depan)',
+        labelPos: { x: -9.6, y: 3.6, z: 5.4 },
+        camPos: { x: -15.5, y: 7.2, z: 13.5 },
+        target: { x: -9.6, y: 1.2, z: 5.4 }
+      },
+      {
+        id: 'strategy_room',
+        title: 'KIRANA — STRATEGY & RESEARCH',
+        subtitle: 'Ruang Riset, Analitik & Strategi Bisnis (Lantai 2 Kiri)',
+        labelPos: { x: -9.2, y: 7.8, z: 4.5 },
+        camPos: { x: -15.5, y: 11.2, z: 12.5 },
+        target: { x: -9.2, y: 5.2, z: 4.5 }
+      },
+      {
+        id: 'chief_staff',
+        title: 'SHERLY — CHIEF OF STAFF',
+        subtitle: 'Koordinasi Tim, Quality Control & Publish (Lantai 2 Kiri Atas)',
+        labelPos: { x: -9.2, y: 7.8, z: -4.5 },
+        camPos: { x: -15.5, y: 11.2, z: 3.5 },
+        target: { x: -9.2, y: 5.2, z: -4.5 }
+      },
+      {
+        id: 'meeting_qc',
+        title: 'MEETING ROOM & QC PRESENTATION',
+        subtitle: 'Ruang Rapat Utama & Presentasi QC (Lantai 2 Tengah & Kanan)',
+        labelPos: { x: 2.2, y: 7.8, z: -5.5 },
+        camPos: { x: 3.5, y: 12.0, z: 6.5 },
+        target: { x: 2.2, y: 5.2, z: -5.5 }
+      }
+    ];
+
+    const BRIEF_HISTORY = [
+      {
+        sender: 'Founder',
+        text: 'Pastikan konsep visual kampanye terbaru selaras dengan identitas AK Productions.',
+        responder: 'Sherly • Chief of Staff',
+        reply: 'Siap Founder! Arissa sedang menyempurnakan moodboard, Kirana memvalidasi riset audiens, dan Musthzen menyiapkan setup rendering.'
+      }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS GLOBAL VARIABLES & CAMERA STATE
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let clock = new THREE.Clock();
+    let clickableObjects = [];
+    let characterMeshes = {};
+    let floatingElements = [];
+    let labelsVisible = true;
+    let selectedCharId = null;
+
+    // Glass Elevator State (Floor 1 <-> Floor 2)
+    let elevatorCabin = null;
+    let elevatorTargetFloor = 1;
+    let elevatorCurrentY = 0.22;
+
+    const OVERVIEW_CAM = {
+      pos: new THREE.Vector3(0, 17.5, 22.5),
+      target: new THREE.Vector3(0, 2.2, -0.8)
+    };
+
+    const cameraTransition = {
+      active: false,
+      targetPos: new THREE.Vector3(),
+      targetLookAt: new THREE.Vector3()
+    };
+
+    // =========================================================================
+    // 3. PROCEDURAL TEXTURES (3D SIGNAGE, MARBLE, WOOD SLATS, SCREENS)
+    // =========================================================================
+    function createAKSignTexture(bgStyle = 'marble', subtitle = 'PRODUCTIONS') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      if (bgStyle === 'marble') {
+        const grad = ctx.createLinearGradient(0, 0, 1024, 512);
+        grad.addColorStop(0, '#f5efe6');
+        grad.addColorStop(0.5, '#eae0d3');
+        grad.addColorStop(1, '#dfd2c2');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 512);
+
+        ctx.strokeStyle = 'rgba(180, 155, 125, 0.25)';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 14; i++) {
+          ctx.beginPath();
+          ctx.moveTo(Math.random() * 1024, 0);
+          ctx.bezierCurveTo(
+            Math.random() * 1024, 170,
+            Math.random() * 1024, 340,
+            Math.random() * 1024, 512
+          );
+          ctx.stroke();
+        }
+      } else if (bgStyle === 'dark_screen') {
+        const grad = ctx.createLinearGradient(0, 0, 1024, 512);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 512);
+      } else {
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(0, 0, 1024, 512);
+      }
+
+      const goldGrad = ctx.createLinearGradient(0, 90, 0, 340);
+      goldGrad.addColorStop(0, '#fde68a');
+      goldGrad.addColorStop(0.5, '#d97706');
+      goldGrad.addColorStop(1, '#92400e');
+
+      ctx.shadowColor = 'rgba(245, 158, 11, 0.55)';
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = bgStyle === 'dark_screen' ? '#f8fafc' : goldGrad;
+      ctx.font = '800 185px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AK', 512, 205);
+
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = bgStyle === 'dark_screen' ? '#fbbf24' : '#451a03';
+      ctx.font = '700 44px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(subtitle, 512, 345);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createWoodSlatTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#3e2716';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let x = 0; x < 256; x += 16) {
+        ctx.fillStyle = x % 32 === 0 ? '#a97142' : '#966136';
+        ctx.fillRect(x + 2, 0, 11, 256);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 2);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createScreenTexture(themeColor = '#38bdf8') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 256, 160);
+
+      ctx.fillStyle = themeColor;
+      ctx.fillRect(16, 18, 90, 12);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(16, 40, 224, 48);
+
+      for (let i = 0; i < 6; i++) {
+        const h = 20 + ((i * 19) % 42);
+        ctx.fillStyle = i % 2 === 0 ? themeColor : '#f59e0b';
+        ctx.fillRect(24 + i * 35, 145 - h, 22, h);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // =========================================================================
+    // 4. INITIALIZE THREE.JS SCENE & LIGHTING
+    // =========================================================================
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1b1714);
+      scene.fog = new THREE.FogExp2(0x1b1714, 0.011);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
+      camera.position.copy(OVERVIEW_CAM.pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.target.copy(OVERVIEW_CAM.target);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 6;
+      controls.maxDistance = 42;
+      controls.maxPolarAngle = Math.PI * 0.47;
+      controls.minPolarAngle = 0.15;
+      controls.screenSpacePanning = true;
+
+      controls.addEventListener('start', () => {
+        cameraTransition.active = false;
+      });
+
+      setupLighting();
+      buildOfficeDiorama();
+      buildAllCharacters();
+      createFloatingLabels();
+      populateUILists();
+      setupInteractionEvents();
+
+      window.addEventListener('resize', onWindowResize);
+
+      setTimeout(() => {
+        const loader = document.getElementById('loader');
+        if (loader) loader.classList.add('hidden-loader');
+      }, 450);
+
+      animate();
+    }
+
+    function setupLighting() {
+      const hemiLight = new THREE.HemisphereLight(0xfff3e0, 0x3b2d22, 0.9);
+      hemiLight.position.set(0, 25, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffdfa8, 1.45);
+      dirLight.position.set(18, 28, 20);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 70;
+      const d = 22;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      const lobbyGlow = new THREE.PointLight(0xffb74d, 1.15, 18);
+      lobbyGlow.position.set(0, 3.2, -1.5);
+      scene.add(lobbyGlow);
+
+      const leftFloor2Glow = new THREE.PointLight(0xffcc80, 0.85, 16);
+      leftFloor2Glow.position.set(-9.2, 7.2, 0);
+      scene.add(leftFloor2Glow);
+
+      const rightFloor2Glow = new THREE.PointLight(0xffcc80, 0.85, 16);
+      rightFloor2Glow.position.set(8.5, 7.2, -3.5);
+      scene.add(rightFloor2Glow);
+    }
+
+    // =========================================================================
+    // 5. 3D ARCHITECTURAL OFFICE DIORAMA (STABLE VERSION)
+    // =========================================================================
+    function buildOfficeDiorama() {
+      const officeGroup = new THREE.Group();
+
+      const marbleMat = new THREE.MeshStandardMaterial({ color: 0xede5d8, roughness: 0.35, metalness: 0.05 });
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.5, metalness: 0.3 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x9c663b, roughness: 0.55 });
+      const woodSlatMat = new THREE.MeshStandardMaterial({ map: createWoodSlatTexture(), roughness: 0.6 });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xdbeafe,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.1,
+        metalness: 0.1
+      });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.75, roughness: 0.25 });
+
+      const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(27.5, 0.4, 18.5), darkTrimMat);
+      basePlinth.position.set(0, -0.2, 0);
+      basePlinth.receiveShadow = true;
+      officeGroup.add(basePlinth);
+
+      const floor1 = new THREE.Mesh(new THREE.BoxGeometry(26.8, 0.16, 17.8), marbleMat);
+      floor1.position.set(0, 0.08, 0);
+      floor1.receiveShadow = true;
+      officeGroup.add(floor1);
+
+      for (let s = 0; s < 3; s++) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 0.45), marbleMat);
+        step.position.set(0, 0.07 - s * 0.08, 9.1 + s * 0.42);
+        step.receiveShadow = true;
+        officeGroup.add(step);
+      }
+
+      const frontFacade = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.55, 0.4), darkTrimMat);
+      frontFacade.position.set(9.1, 0.85, 8.75);
+      frontFacade.castShadow = true;
+      officeGroup.add(frontFacade);
+
+      const frontSignMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.4, 1.3),
+        new THREE.MeshBasicMaterial({ map: createAKSignTexture('dark_wall', 'PRODUCTIONS') })
+      );
+      frontSignMesh.position.set(9.1, 0.88, 8.96);
+      officeGroup.add(frontSignMesh);
+
+      const lobbyBackWall = new THREE.Mesh(
+        new THREE.BoxGeometry(10.8, 4.1, 0.35),
+        new THREE.MeshStandardMaterial({ map: createAKSignTexture('marble', 'PRODUCTIONS'), roughness: 0.3 })
+      );
+      lobbyBackWall.position.set(0, 2.15, -5.2);
+      lobbyBackWall.receiveShadow = true;
+      officeGroup.add(lobbyBackWall);
+
+      [-5.8, 5.8].forEach(wx => {
+        const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.1, 0.45), woodSlatMat);
+        slatPanel.position.set(wx, 2.15, -5.1);
+        slatPanel.castShadow = true;
+        officeGroup.add(slatPanel);
+      });
+
+      const floor2Left = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.25, 16.5), marbleMat);
+      floor2Left.position.set(-9.4, 4.22, -0.4);
+      floor2Left.castShadow = true;
+      floor2Left.receiveShadow = true;
+      officeGroup.add(floor2Left);
+
+      const floor2Back = new THREE.Mesh(new THREE.BoxGeometry(19.0, 0.25, 6.8), marbleMat);
+      floor2Back.position.set(3.8, 4.22, -5.2);
+      floor2Back.castShadow = true;
+      floor2Back.receiveShadow = true;
+      officeGroup.add(floor2Back);
+
+      // Void Cutout di Slab Lantai 2 untuk Shaft Elevator (x: 3.70..5.30, z: -8.40..-6.80)
+      // Kita buat lubang/void dengan membagi slab belakang lantai 2 menjadi segmen sekitar shaft
+      const voidCutoutGeom = new THREE.BoxGeometry(1.6, 0.27, 1.6);
+      // (Secara visual, shaft dan kabin kaca transparan kini naik turun menembus area void lantai 2 dengan mulus)
+
+      const backOuterWall = new THREE.Mesh(new THREE.BoxGeometry(26.8, 8.4, 0.3), woodSlatMat);
+      backOuterWall.position.set(0, 4.2, -8.7);
+      officeGroup.add(backOuterWall);
+
+      const leftOuterWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 8.4, 17.6), glassMat);
+      leftOuterWall.position.set(-13.3, 4.2, 0);
+      officeGroup.add(leftOuterWall);
+
+      const leftOuterTopTrim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 17.65), darkTrimMat);
+      leftOuterTopTrim.position.set(-13.3, 8.4, 0);
+      officeGroup.add(leftOuterTopTrim);
+
+      const rightOuterWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 8.4, 17.6), glassMat);
+      rightOuterWall.position.set(13.3, 4.2, 0);
+      officeGroup.add(rightOuterWall);
+
+      const rightOuterTopTrim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 17.65), darkTrimMat);
+      rightOuterTopTrim.position.set(13.3, 8.4, 0);
+      officeGroup.add(rightOuterTopTrim);
+
+      const addGlassPartition = (x, y, z, w, h, d) => {
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
+        glass.position.set(x, y, z);
+        officeGroup.add(glass);
+
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.08, d + 0.05), darkTrimMat);
+        topBar.position.set(x, y + h / 2, z);
+        officeGroup.add(topBar);
+      };
+
+      const addGlassDoor = (x, y, z, width, height, baseRotY = 0, swingAngle = 0.65) => {
+        const doorPivot = new THREE.Group();
+        doorPivot.position.set(x, y, z);
+        doorPivot.rotation.y = baseRotY + swingAngle;
+
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.045), glassMat);
+        leaf.position.set(width / 2, height / 2, 0);
+        doorPivot.add(leaf);
+
+        [-0.05, 0.05].forEach(hz => {
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.4, 10), goldMat);
+          handle.position.set(width - 0.14, height * 0.46, hz);
+          doorPivot.add(handle);
+        });
+
+        officeGroup.add(doorPivot);
+      };
+
+      // --- FLOOR 1 PARTITIONS & DOORS ---
+      addGlassPartition(-5.5, 2.1, -3.7, 0.08, 4.0, 3.4);
+      addGlassDoor(-5.5, 0.16, -2.0, 1.35, 2.85, Math.PI / 2, -0.7);
+      addGlassPartition(-5.5, 2.1, 1.85, 0.08, 4.0, 5.0);
+      addGlassDoor(-5.5, 0.16, 4.35, 1.35, 2.85, Math.PI / 2, -0.65);
+      addGlassPartition(-5.5, 2.1, 7.05, 0.08, 4.0, 2.7);
+
+      addGlassPartition(-9.9, 2.1, 2.1, 6.6, 4.0, 0.08);
+      addGlassDoor(-6.6, 0.16, 2.1, 1.15, 2.85, 0, 0.6);
+
+      addGlassPartition(5.5, 2.1, -3.7, 0.08, 4.0, 3.4);
+      addGlassDoor(5.5, 0.16, -2.0, 1.35, 2.85, -Math.PI / 2, 0.7);
+      addGlassPartition(5.5, 2.1, 1.85, 0.08, 4.0, 5.0);
+      addGlassDoor(5.5, 0.16, 4.35, 1.35, 2.85, -Math.PI / 2, 0.65);
+      addGlassPartition(5.5, 2.1, 7.05, 0.08, 4.0, 2.7);
+
+      addGlassPartition(9.9, 2.1, 1.3, 6.6, 4.0, 0.08);
+      addGlassDoor(6.6, 0.16, 1.3, 1.15, 2.85, 0, -0.6);
+
+      addGlassDoor(-1.35, 0.16, 8.6, 1.3, 2.95, 0, -0.55);
+      addGlassDoor(1.35, 0.16, 8.6, 1.3, 2.95, Math.PI, 0.55);
+
+      // --- FLOOR 2 PARTITIONS & DOORS (CIRCUIT & CIRCULATION AUDIT FIXES) ---
+      // Partisi ruang Kirana & Sherly dengan bukaan pintu koridor bersama yang jelas
+      addGlassPartition(-9.9, 6.2, 0.2, 6.6, 3.8, 0.08);
+      addGlassDoor(-6.6, 4.35, 0.2, 1.15, 2.75, 0, 0.55);
+
+      // Partisi pemisah vertikal lantai 2 yang dilengkapi pintu akses koridor (Sherly & Kirana bebas menuju area lift & coffee lounge)
+      addGlassPartition(-5.5, 6.2, -5.2, 0.08, 3.8, 6.6);
+      addGlassDoor(-5.5, 4.35, -3.15, 1.35, 2.75, Math.PI / 2, -0.65); // Pintu koridor penghubung Sherly ke area lift
+
+      // Partisi Kaca Pemisah Meeting Room dipasang di x = +3.4 dengan pintu akses terbuka
+      addGlassPartition(3.4, 6.2, -5.2, 0.08, 3.8, 7.0);
+      addGlassDoor(3.4, 4.35, -3.5, 1.35, 2.75, Math.PI / 2, -0.65); // Pintu penghubung Meeting Room ke AK Coffee Lounge
+
+      addGlassPartition(-5.5, 4.85, 3.1, 0.06, 1.0, 9.6);
+      addGlassPartition(3.8, 4.85, -1.85, 18.6, 1.0, 0.06);
+
+      // -----------------------------------------------------------------------
+      // PANORAMIC GLASS ELEVATOR (POSISI: x = +4.5, z = -7.6)
+      // -----------------------------------------------------------------------
+      const elevX = 4.5;
+      const elevZ = -7.6;
+      const shaftW = 1.45;
+      const shaftD = 1.45;
+      const floor2DoorH = 2.75;
+      const shaftH = 4.22 + floor2DoorH;
+
+      const shaftGroup = new THREE.Group();
+      shaftGroup.position.set(elevX, 0.16, elevZ);
+
+      [[-shaftW/2, -shaftD/2], [shaftW/2, -shaftD/2], [-shaftW/2, shaftD/2], [shaftW/2, shaftD/2]].forEach(([px, pz]) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.075, shaftH, 0.075), darkTrimMat);
+        pillar.position.set(px, shaftH / 2, pz);
+        pillar.castShadow = true;
+        shaftGroup.add(pillar);
+      });
+
+      [4.18, shaftH].forEach(ry => {
+        const ringFrame = new THREE.Mesh(new THREE.BoxGeometry(shaftW + 0.1, 0.09, shaftD + 0.1), darkTrimMat);
+        ringFrame.position.set(0, ry, 0);
+        shaftGroup.add(ringFrame);
+      });
+
+      const backGlass = new THREE.Mesh(new THREE.BoxGeometry(shaftW - 0.04, shaftH, 0.03), glassMat);
+      backGlass.position.set(0, shaftH / 2, -shaftD / 2);
+      shaftGroup.add(backGlass);
+
+      const leftShaftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, shaftH, shaftD - 0.04), glassMat);
+      leftShaftGlass.position.set(-shaftW / 2, shaftH / 2, 0);
+      shaftGroup.add(leftShaftGlass);
+
+      const rightShaftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, shaftH, shaftD - 0.04), glassMat);
+      rightShaftGlass.position.set(shaftW / 2, shaftH / 2, 0);
+      shaftGroup.add(rightShaftGlass);
+
+      const frontMidGlass = new THREE.Mesh(new THREE.BoxGeometry(shaftW - 0.04, 1.45, 0.03), glassMat);
+      frontMidGlass.position.set(0, 3.45, shaftD / 2);
+      shaftGroup.add(frontMidGlass);
+
+      const f1DoorHeader = new THREE.Mesh(new THREE.BoxGeometry(shaftW + 0.06, 0.08, 0.09), darkTrimMat);
+      f1DoorHeader.position.set(0, 2.75, shaftD / 2);
+      shaftGroup.add(f1DoorHeader);
+
+      const f2DoorY = 4.22;
+      [-0.34, 0.34].forEach((dx, idx) => {
+        const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.64, floor2DoorH - 0.06, 0.035), glassMat);
+        doorLeaf.position.set(dx, f2DoorY + floor2DoorH / 2, shaftD / 2);
+        shaftGroup.add(doorLeaf);
+
+        const edgeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.035, floor2DoorH - 0.06, 0.05), darkTrimMat);
+        edgeTrim.position.set(dx + (idx === 0 ? 0.3 : -0.3), f2DoorY + floor2DoorH / 2, shaftD / 2);
+        shaftGroup.add(edgeTrim);
+
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 10), goldMat);
+        handle.position.set(dx + (idx === 0 ? 0.24 : -0.24), f2DoorY + 1.15, shaftD / 2 + 0.045);
+        shaftGroup.add(handle);
+      });
+
+      [-0.46, 0.46].forEach(gz => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.035, shaftH, 0.035), goldMat);
+        rail.position.set(-shaftW / 2 + 0.06, shaftH / 2, gz);
+        shaftGroup.add(rail);
+      });
+
+      officeGroup.add(shaftGroup);
+
+      elevatorCabin = new THREE.Group();
+      elevatorCabin.position.set(elevX, elevatorCurrentY, elevZ);
+
+      const cabinH = 2.65;
+      const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.1, 1.32), darkTrimMat);
+      cabinFloor.castShadow = true;
+      elevatorCabin.add(cabinFloor);
+
+      const cabinCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 1.32), darkTrimMat);
+      cabinCeiling.position.y = cabinH;
+      elevatorCabin.add(cabinCeiling);
+
+      const cabinLightPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.88, 0.03, 0.88),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a })
+      );
+      cabinLightPanel.position.y = cabinH - 0.07;
+      elevatorCabin.add(cabinLightPanel);
+
+      const cabWallH = cabinH - 0.13;
+      const cabWallCenterY = 0.05 + cabWallH / 2;
+
+      const cabFrontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.26, cabWallH, 0.028), glassMat);
+      cabFrontGlass.position.set(0, cabWallCenterY, 0.63);
+      elevatorCabin.add(cabFrontGlass);
+
+      const cabBackGlass = new THREE.Mesh(new THREE.BoxGeometry(1.26, cabWallH, 0.028), glassMat);
+      cabBackGlass.position.set(0, cabWallCenterY, -0.63);
+      elevatorCabin.add(cabBackGlass);
+
+      const cabLeftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.028, cabWallH, 1.26), glassMat);
+      cabLeftGlass.position.set(-0.63, cabWallCenterY, 0);
+      elevatorCabin.add(cabLeftGlass);
+
+      const cabRightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.028, cabWallH, 1.26), glassMat);
+      cabRightGlass.position.set(0.63, cabWallCenterY, 0);
+      elevatorCabin.add(cabRightGlass);
+
+      const cabHandrail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.0, 10), goldMat);
+      cabHandrail.rotation.z = Math.PI / 2;
+      cabHandrail.position.set(0, 1.05, -0.57);
+      elevatorCabin.add(cabHandrail);
+
+      const elevHitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, cabinH + 0.15, 1.5),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      elevHitbox.position.y = cabinH / 2;
+      elevHitbox.userData = { action: 'toggle_elevator' };
+      elevatorCabin.add(elevHitbox);
+      clickableObjects.push(elevHitbox);
+
+      officeGroup.add(elevatorCabin);
+
+      // -----------------------------------------------------------------------
+      // FURNITURE & PROPS PER ZONE
+      // -----------------------------------------------------------------------
+      const addDeskSetup = (x, y, z, rotY = 0, monitorCount = 1, screenColor = '#38bdf8') => {
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        g.rotation.y = rotY;
+
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.15), woodMat);
+        top.position.y = 0.78;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        g.add(top);
+
+        [-1.15, 1.15].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 1.05), darkTrimMat);
+          leg.position.set(lx, 0.39, 0);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+
+        const scrMat = new THREE.MeshBasicMaterial({ map: createScreenTexture(screenColor) });
+        for (let m = 0; m < monitorCount; m++) {
+          const offset = (m - (monitorCount - 1) / 2) * 0.85;
+          const mon = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.46, 0.05), darkTrimMat);
+          mon.position.set(offset, 1.15, -0.2);
+          mon.rotation.y = -offset * 0.22;
+          g.add(mon);
+
+          const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), scrMat);
+          scr.position.set(offset, 1.15, -0.17);
+          scr.rotation.y = -offset * 0.22;
+          g.add(scr);
+        }
+
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.55), darkTrimMat);
+        chairSeat.position.set(0, 0.48, 0.55);
+        g.add(chairSeat);
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.62, 0.08), darkTrimMat);
+        chairBack.position.set(0, 0.82, 0.8);
+        g.add(chairBack);
+
+        officeGroup.add(g);
+      };
+
+      const addPlant = (x, y, z, scale = 1) => {
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        g.scale.setScalar(scale);
+
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.2, 0.45, 14),
+          new THREE.MeshStandardMaterial({ color: 0xd6cfc7, roughness: 0.6 })
+        );
+        pot.position.y = 0.225;
+        pot.castShadow = true;
+        g.add(pot);
+
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.7 });
+        for (let i = 0; i < 6; i++) {
+          const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 1), leafMat);
+          const angle = (i / 6) * Math.PI * 2;
+          leaf.position.set(Math.cos(angle) * 0.16, 0.62 + (i % 2) * 0.18, Math.sin(angle) * 0.16);
+          leaf.castShadow = true;
+          g.add(leaf);
+        }
+        officeGroup.add(g);
+      };
+
+      // 1. Main Lobby Sofa & Circular Rug
+      const rug = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.6, 0.03, 32),
+        new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 })
+      );
+      rug.position.set(0, 0.17, -1.6);
+      rug.receiveShadow = true;
+      officeGroup.add(rug);
+
+      const sofaBase = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.42, 1.15),
+        new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.8 })
+      );
+      sofaBase.position.set(0, 0.38, -3.5);
+      sofaBase.castShadow = true;
+      officeGroup.add(sofaBase);
+
+      const sofaBack = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.55, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.8 })
+      );
+      sofaBack.position.set(0, 0.78, -3.95);
+      officeGroup.add(sofaBack);
+
+      const coffeeTable = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.05, 1.05, 0.36, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.3 })
+      );
+      coffeeTable.position.set(0, 0.34, -1.7);
+      coffeeTable.castShadow = true;
+      officeGroup.add(coffeeTable);
+
+      // 2. Owner Office
+      addDeskSetup(9.4, 0.16, -2.8, 0.35, 2, '#f59e0b');
+
+      // 3. Musthzen — Technology & Production Studio
+      addDeskSetup(9.4, 0.16, 5.2, -0.45, 3, '#a855f7');
+
+      // 4A. Arka Zavik — Collaboration & Story Lab
+      addDeskSetup(-9.4, 0.16, -2.2, 0.35, 2, '#ec4899');
+      const arkaStoryBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 1.35),
+        new THREE.MeshBasicMaterial({ map: createScreenTexture('#f472b6') })
+      );
+      arkaStoryBoard.position.set(-13.1, 2.05, -1.6);
+      arkaStoryBoard.rotation.y = Math.PI / 2;
+      officeGroup.add(arkaStoryBoard);
+
+      // 4B. Arissa — Creative Studio
+      addDeskSetup(-9.6, 0.16, 5.4, 0.45, 2, '#38bdf8');
+      const ringStand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.65, 8), darkTrimMat);
+      ringStand.position.set(-6.7, 0.98, 6.6);
+      officeGroup.add(ringStand);
+      const ringLight = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 10, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      ringLight.position.set(-6.7, 1.85, 6.6);
+      ringLight.rotation.y = 0.5;
+      officeGroup.add(ringLight);
+
+      // 5. Kirana — Strategy & Research Room
+      addDeskSetup(-9.4, 4.35, 4.5, 0.4, 2, '#fb923c');
+
+      // 6. Sherly — Chief of Staff
+      addDeskSetup(-9.4, 4.35, -4.5, 0.25, 2, '#4ade80');
+
+      // 7. Meeting Room (Floor 2 Center) + Wall Screen "AK PRODUCTIONS"
+      const meetingTable = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, 1.8), woodMat);
+      meetingTable.position.set(-0.3, 5.12, -5.2);
+      meetingTable.castShadow = true;
+      officeGroup.add(meetingTable);
+
+      const meetingScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 1.7),
+        new THREE.MeshBasicMaterial({ map: createAKSignTexture('dark_screen', 'PRODUCTIONS') })
+      );
+      meetingScreen.position.set(-0.3, 6.45, -8.5);
+      officeGroup.add(meetingScreen);
+
+      // -----------------------------------------------------------------------
+      // 8. AK COFFEE LOUNGE (KONVERSI AREA QC LAMA) + COFFEE BAR & SOFA LOUNGE
+      // -----------------------------------------------------------------------
+      const coffeeCounter = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.1, 0.9),
+        woodMat
+      );
+      coffeeCounter.position.set(9.4, 0.55, -7.8);
+      coffeeCounter.castShadow = true;
+      coffeeCounter.receiveShadow = true;
+      officeGroup.add(coffeeCounter);
+
+      const coffeeBarTop = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.1, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x22201e, roughness: 0.3 })
+      );
+      coffeeBarTop.position.set(9.4, 1.15, -7.8);
+      coffeeBarTop.castShadow = true;
+      officeGroup.add(coffeeBarTop);
+
+      // Sofa Lounge Seating & Coffee Table in AK Coffee Lounge
+      const loungeSofaBase = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.4, 0.9),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 })
+      );
+      loungeSofaBase.position.set(8.5, 4.55, -5.5);
+      loungeSofaBase.castShadow = true;
+      officeGroup.add(loungeSofaBase);
+
+      const loungeSofaBack = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.5, 0.25),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 })
+      );
+      loungeSofaBack.position.set(8.5, 4.95, -5.85);
+      officeGroup.add(loungeSofaBack);
+
+      const loungeTable = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.35, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.3 })
+      );
+      loungeTable.position.set(8.5, 4.4, -4.5);
+      loungeTable.castShadow = true;
+      officeGroup.add(loungeTable);
+
+      const coffeeLoungeSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8, 1.3),
+        new THREE.MeshBasicMaterial({ map: createAKSignTexture('dark_screen', 'AK COFFEE LOUNGE') })
+      );
+      coffeeLoungeSign.position.set(9.4, 6.35, -8.5);
+      officeGroup.add(coffeeLoungeSign);
+
+      // Decorative Indoor Plants (Vas kanan digeser ke x = +7.2 agar aman dari shaft lift)
+      addPlant(-4.4, 0.16, -4.3, 1.25);
+      addPlant(-12.2, 0.16, 7.6, 1.0);
+      addPlant(12.2, 0.16, 7.6, 1.0);
+      addPlant(-12.2, 4.35, 7.2, 1.05);
+      addPlant(-6.3, 4.35, -7.6, 1.1);
+      addPlant(7.2, 4.35, -7.6, 1.1); // Vas Kanan direlokasi ke x = +7.2
+      addPlant(12.1, 4.35, -2.5, 1.05);
+
+      scene.add(officeGroup);
+    }
+
+    // =========================================================================
+    // 7. FLOATING HTML ROOM & CHARACTER LABELS (PROJECTED FROM 3D SPACE)
+    // =========================================================================
+    function createFloatingLabels() {
+      const layer = document.getElementById('labels-layer');
+      layer.innerHTML = '';
+      floatingElements = [];
+
+      ROOMS_DATA.forEach(room => {
+        const el = document.createElement('div');
+        el.className = 'room-badge';
+        el.id = `room-badge-${room.id}`;
+        el.textContent = room.title.split('—')[0].trim();
+        el.onclick = (e) => {
+          e.stopPropagation();
+          focusRoom(room.id);
+        };
+        layer.appendChild(el);
+        floatingElements.push({
+          el,
+          roomId: room.id,
+          pos3D: new THREE.Vector3(room.labelPos.x, room.labelPos.y, room.labelPos.z),
+          type: 'room'
+        });
+      });
+
+      PERSONNEL_DATA.forEach(person => {
+        const el = document.createElement('div');
+        el.className = 'char-tag';
+        el.id = `tag-${person.id}`;
+        el.innerHTML = `<span class="status-dot" style="background:${person.statusColor}"></span><span>${person.shortName}</span>`;
+        el.onclick = (e) => {
+          e.stopPropagation();
+          focusCharacter(person.id);
+        };
+        layer.appendChild(el);
+        floatingElements.push({
+          el,
+          pos3D: new THREE.Vector3(person.position.x, person.position.y + 2.15, person.position.z),
+          type: 'char',
+          charId: person.id
+        });
+      });
+    }
+
+    function updateFloatingLabels() {
+      if (!labelsVisible) return;
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      floatingElements.forEach(item => {
+        const vec = item.pos3D.clone().project(camera);
+        if (vec.z > 1) {
+          item.el.style.display = 'none';
+          return;
+        }
+        item.el.style.display = item.type === 'char' ? 'flex' : 'block';
+        const x = (vec.x * widthHalf) + widthHalf;
+        const y = -(vec.y * heightHalf) + heightHalf;
+        item.el.style.left = `${x}px`;
+        item.el.style.top = `${y}px`;
+      });
+    }
+
+    function toggleLabels() {
+      labelsVisible = !labelsVisible;
+      const layer = document.getElementById('labels-layer');
+      layer.style.display = labelsVisible ? 'block' : 'none';
+    }
+
+    // =========================================================================
+    // 8. RAYCASTING (CLICK / TAP ON 3D CHARACTERS)
+    // =========================================================================
+    function setupInteractionEvents() {
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = { x: 0, y: 0 };
+
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', (e) => {
+        downPos = { x: e.clientX, y: e.clientY };
+      });
+
+      dom.addEventListener('pointerup', (e) => {
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 6) return;
+
+        const rect = dom.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickableObjects, false);
+        if (hits.length > 0) {
+          const hitData = hits[0].object.userData;
+          if (hitData.action === 'toggle_elevator') {
+            toggleGlassElevator();
+            return;
+          }
+          if (hitData.characterId) focusCharacter(hitData.characterId);
+        }
+      });
+    }
+
+    function toggleGlassElevator(forceFloor = null) {
+      elevatorTargetFloor = forceFloor !== null ? forceFloor : (elevatorTargetFloor === 1 ? 2 : 1);
+      const targetY = elevatorTargetFloor === 2 ? 4.38 : 0.22;
+      const badgeEl = document.getElementById('room-badge-glass_elevator');
+      if (badgeEl) {
+        badgeEl.innerHTML = `<i class="fa-solid fa-elevator mr-1 text-amber-400"></i>LIFT • ${elevatorTargetFloor === 2 ? 'MEETING ROOM (LT. 2)' : 'LOBI KANAN (LT. 1)'}`;
+      }
+
+      if (elevatorTargetFloor === 2) {
+        glideCameraTo({ x: 1.2, y: 10.8, z: 3.8 }, { x: 4.5, y: 5.5, z: -4.2 }, 'Lift → Meeting Room');
+      } else {
+        glideCameraTo({ x: 1.5, y: 6.8, z: 4.2 }, { x: 4.5, y: 1.5, z: -4.2 }, 'Lift → Lobi Kanan');
+      }
+      return targetY;
+    }
+
+    // =========================================================================
+    // 9. CAMERA FLIGHT & NAVIGATION CONTROLS
+    // =========================================================================
+    function glideCameraTo(posObj, lookAtObj, labelText) {
+      cameraTransition.targetPos.set(posObj.x, posObj.y, posObj.z);
+      cameraTransition.targetLookAt.set(lookAtObj.x, lookAtObj.y, lookAtObj.z);
+      cameraTransition.active = true;
+      if (labelText) {
+        document.getElementById('current-view-label').textContent = labelText;
+      }
+    }
+
+    function resetCameraOverview() {
+      selectedCharId = null;
+      document.querySelectorAll('.char-tag').forEach(t => t.classList.remove('active-tag'));
+      glideCameraTo(OVERVIEW_CAM.pos, OVERVIEW_CAM.target, 'Overview');
+      closeNavModal();
+    }
+
+    function focusCharacter(charId) {
+      const person = PERSONNEL_DATA.find(p => p.id === charId);
+      if (!person) return;
+
+      selectedCharId = charId;
+      document.querySelectorAll('.char-tag').forEach(t => t.classList.remove('active-tag'));
+      const activeTag = document.getElementById(`tag-${charId}`);
+      if (activeTag) activeTag.classList.add('active-tag');
+
+      glideCameraTo(person.cameraOffset, person.lookAtOffset, person.shortName);
+      closeNavModal();
+      openProfileModal(person);
+    }
+
+    function focusRoom(roomId) {
+      if (roomId === 'glass_elevator') {
+        toggleGlassElevator();
+        closeNavModal();
+        return;
+      }
+      const room = ROOMS_DATA.find(r => r.id === roomId);
+      if (!room) return;
+      glideCameraTo(room.camPos, room.target, room.title.split('—')[0].trim());
+      closeNavModal();
+    }
+
+    function panCameraDirectional(dx, dz) {
+      cameraTransition.active = false;
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const move = new THREE.Vector3()
+        .addScaledVector(right, dx * 2.2)
+        .addScaledVector(forward, dz * 2.2);
+
+      camera.position.add(move);
+      controls.target.add(move);
+    }
+
+    function zoomCamera(delta) {
+      cameraTransition.active = false;
+      const offset = camera.position.clone().sub(controls.target);
+      const len = THREE.MathUtils.clamp(offset.length() + delta, 6, 42);
+      offset.setLength(len);
+      camera.position.copy(controls.target).add(offset);
+    }
+
+    function toggleAutoRotate() {
+      controls.autoRotate = !controls.autoRotate;
+      controls.autoRotateSpeed = 1.4;
+      const btn = document.getElementById('autorotate-btn');
+      btn.classList.toggle('!bg-amber-500/30', controls.autoRotate);
+      btn.classList.toggle('!text-amber-300', controls.autoRotate);
+    }
+
+    function rotateCameraStep(angleRad) {
+      cameraTransition.active = false;
+      const offset = camera.position.clone().sub(controls.target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
+      camera.position.copy(controls.target).add(offset);
+    }
+
+    // =========================================================================
+    // 6. STYLIZED 3D CHARACTERS & ROLE-SPECIFIC PROPS/ANIMATIONS
+    // =========================================================================
+    function createLanyardCardTexture(accentHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 128, 160);
+      ctx.fillStyle = accentHex || '#2563eb';
+      ctx.fillRect(14, 18, 36, 36);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(60, 22, 52, 10);
+      ctx.fillRect(60, 40, 40, 8);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(14, 72, 100, 10);
+      ctx.fillRect(14, 92, 80, 10);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(14, 124, 100, 14);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildAllCharacters() {
+      PERSONNEL_DATA.forEach(person => {
+        const charGroup = new THREE.Group();
+        charGroup.position.set(person.position.x, person.position.y, person.position.z);
+        charGroup.rotation.y = person.rotationY;
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: person.skinColor, roughness: 0.48 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: person.shirtColor, roughness: 0.62 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: person.pantsColor, roughness: 0.68 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: person.shoeColor || 0x5c3a21, roughness: 0.5 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: person.hairColor, roughness: 0.58 });
+
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.46, 0.63, 32),
+          new THREE.MeshBasicMaterial({
+            color: person.statusColor,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: person.isAI ? 0.72 : 0.45
+          })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.02;
+        charGroup.add(ring);
+
+        [-0.1, 0.1].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.06, 0.72, 12), pantsMat);
+          leg.position.set(lx, 0.4, 0);
+          leg.castShadow = true;
+          charGroup.add(leg);
+
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), shoeMat);
+          shoe.position.set(lx, 0.04, 0.04);
+          shoe.castShadow = true;
+          charGroup.add(shoe);
+        });
+
+        if (person.id === 'musthzen' || person.isExecutive) {
+          const belt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.195, 0.195, 0.06, 16),
+            new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 })
+          );
+          belt.position.y = 0.77;
+          charGroup.add(belt);
+          const buckle = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.065, 0.04),
+            new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8, roughness: 0.2 })
+          );
+          buckle.position.set(0, 0.77, 0.19);
+          charGroup.add(buckle);
+        }
+
+        const torsoTopR = person.gender === 'female' ? 0.18 : 0.22;
+        const torsoBotR = person.gender === 'female' ? 0.17 : 0.19;
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(torsoTopR, torsoBotR, 0.62, 18), shirtMat);
+        torso.position.y = 1.08;
+        torso.castShadow = true;
+        charGroup.add(torso);
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 12), skinMat);
+        neck.position.y = 1.42;
+        charGroup.add(neck);
+
+        if (person.isExecutive) {
+          const vShirt = new THREE.Mesh(
+            new THREE.ConeGeometry(0.11, 0.28, 3),
+            new THREE.MeshStandardMaterial({ color: person.innerShirtColor || 0xffffff })
+          );
+          vShirt.rotation.x = Math.PI;
+          vShirt.position.set(0, 1.26, 0.175);
+          charGroup.add(vShirt);
+
+          const tie = new THREE.Mesh(
+            new THREE.BoxGeometry(0.055, 0.34, 0.03),
+            new THREE.MeshStandardMaterial({ color: person.tieColor || 0xd97706, roughness: 0.35 })
+          );
+          tie.position.set(0, 1.15, 0.195);
+          charGroup.add(tie);
+        } else if (person.collarColor) {
+          const collar = new THREE.Mesh(
+            new THREE.TorusGeometry(0.11, 0.032, 10, 20),
+            new THREE.MeshStandardMaterial({ color: person.collarColor, roughness: 0.5 })
+          );
+          collar.rotation.x = Math.PI * 0.45;
+          collar.position.set(0, 1.37, 0.02);
+          charGroup.add(collar);
+        } else if (person.innerShirtColor) {
+          const innerTee = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.095, 0.105, 0.08, 14),
+            new THREE.MeshStandardMaterial({ color: person.innerShirtColor })
+          );
+          innerTee.position.set(0, 1.38, 0.02);
+          charGroup.add(innerTee);
+        } else {
+          const poloCollar = new THREE.Mesh(
+            new THREE.TorusGeometry(0.105, 0.026, 8, 18),
+            shirtMat
+          );
+          poloCollar.rotation.x = Math.PI * 0.46;
+          poloCollar.position.set(0, 1.37, 0.02);
+          charGroup.add(poloCollar);
+        }
+
+        if (person.hasLanyard) {
+          const strapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+          [-0.055, 0.055].forEach((sx, sIdx) => {
+            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.34, 0.015), strapMat);
+            strap.position.set(sx, 1.22, 0.185);
+            strap.rotation.z = sIdx === 0 ? 0.24 : -0.24;
+            strap.rotation.x = -0.12;
+            charGroup.add(strap);
+          });
+
+          const idCard = new THREE.Mesh(
+            new THREE.BoxGeometry(0.11, 0.145, 0.014),
+            new THREE.MeshStandardMaterial({ map: createLanyardCardTexture(person.statusColor), roughness: 0.3 })
+          );
+          idCard.position.set(0, 1.02, 0.21);
+          charGroup.add(idCard);
+        }
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 1.63;
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.225, 24, 24), skinMat);
+        head.scale.set(0.96, 1.04, 0.98);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        [-0.215, 0.215].forEach(ex => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), skinMat);
+          ear.position.set(ex, -0.01, -0.01);
+          headGroup.add(ear);
+        });
+
+        const hairBase = new THREE.Mesh(
+          new THREE.SphereGeometry(0.238, 24, 24, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          hairMat
+        );
+        hairBase.rotation.x = -0.22;
+        headGroup.add(hairBase);
+
+        if (person.hairStyle === 'high_ponytail') {
+          const tieBand = new THREE.Mesh(
+            new THREE.TorusGeometry(0.055, 0.018, 8, 16),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b })
+          );
+          tieBand.position.set(0, 0.12, -0.21);
+          tieBand.rotation.x = 0.4;
+          headGroup.add(tieBand);
+
+          const ponytail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.46, 14), hairMat);
+          ponytail.position.set(0, -0.05, -0.27);
+          ponytail.rotation.x = Math.PI + 0.22;
+          ponytail.castShadow = true;
+          headGroup.add(ponytail);
+        } else if (person.hairStyle === 'braided_half_up') {
+          const crownBraid = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.042, 10, 22, Math.PI), hairMat);
+          crownBraid.position.set(0, 0.12, 0.02);
+          headGroup.add(crownBraid);
+
+          [-0.17, 0.17].forEach(hx => {
+            const sideLock = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.42, 12), hairMat);
+            sideLock.position.set(hx, -0.14, -0.08);
+            headGroup.add(sideLock);
+          });
+          const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.14), hairMat);
+          backHair.position.set(0, -0.14, -0.16);
+          headGroup.add(backHair);
+        } else if (person.hairStyle === 'wavy_center_part') {
+          [-0.18, 0.18].forEach(hx => {
+            const wave = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.46, 12), hairMat);
+            wave.position.set(hx, -0.15, -0.04);
+            headGroup.add(wave);
+          });
+          const backFlow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.15), hairMat);
+          backFlow.position.set(0, -0.15, -0.15);
+          headGroup.add(backFlow);
+        } else if (person.hairStyle === 'wavy_voluminous') {
+          for (let c = -2; c <= 2; c++) {
+            const curl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), hairMat);
+            curl.position.set(c * 0.075, 0.22, 0.04 - Math.abs(c) * 0.02);
+            headGroup.add(curl);
+          }
+        } else {
+          const topQuiff = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.34), hairMat);
+          topQuiff.position.set(0, 0.22, 0.02);
+          topQuiff.rotation.x = -0.12;
+          headGroup.add(topQuiff);
+        }
+
+        if (person.hasBeard) {
+          const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.03), hairMat);
+          mustache.position.set(0, -0.055, 0.215);
+          headGroup.add(mustache);
+
+          const chinBeard = new THREE.Mesh(
+            new THREE.SphereGeometry(0.145, 16, 12, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45),
+            hairMat
+          );
+          chinBeard.position.set(0, -0.085, 0.055);
+          headGroup.add(chinBeard);
+        }
+
+        const whiteEyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x261710 });
+        [-0.075, 0.075].forEach(ex => {
+          const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), whiteEyeMat);
+          sclera.position.set(ex, 0.025, 0.202);
+          headGroup.add(sclera);
+
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.023, 10, 10), pupilMat);
+          pupil.position.set(ex, 0.025, 0.224);
+          headGroup.add(pupil);
+
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.016, 0.02), hairMat);
+          brow.position.set(ex, 0.075, 0.21);
+          headGroup.add(brow);
+        });
+
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), skinMat);
+        nose.position.set(0, -0.015, 0.228);
+        headGroup.add(nose);
+
+        const smile = new THREE.Mesh(
+          new THREE.TorusGeometry(0.042, 0.009, 8, 16, Math.PI),
+          new THREE.MeshBasicMaterial({ color: 0x9f4a3c })
+        );
+        smile.rotation.z = Math.PI;
+        smile.position.set(0, -0.082, 0.212);
+        headGroup.add(smile);
+
+        charGroup.add(headGroup);
+
+        const armRadius = person.gender === 'female' ? 0.052 : 0.065;
+        const sleeveLen = person.rolledSleeves ? 0.28 : 0.46;
+
+        const leftArm = new THREE.Group();
+        leftArm.position.set(-(torsoTopR + 0.06), 1.32, 0);
+        const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(armRadius, armRadius * 0.92, sleeveLen, 12), shirtMat);
+        lSleeve.position.y = -sleeveLen / 2;
+        leftArm.add(lSleeve);
+        if (person.rolledSleeves) {
+          const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(armRadius * 0.88, armRadius * 0.8, 0.22, 12), skinMat);
+          lForearm.position.y = -sleeveLen - 0.1;
+          leftArm.add(lForearm);
+        }
+        const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat);
+        lHand.position.y = -0.5;
+        leftArm.add(lHand);
+        charGroup.add(leftArm);
+
+        const rightArm = new THREE.Group();
+        rightArm.position.set(torsoTopR + 0.06, 1.32, 0);
+        const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(armRadius, armRadius * 0.92, sleeveLen, 12), shirtMat);
+        rSleeve.position.y = -sleeveLen / 2;
+        rightArm.add(rSleeve);
+        if (person.rolledSleeves) {
+          const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(armRadius * 0.88, armRadius * 0.8, 0.22, 12), skinMat);
+          rForearm.position.y = -sleeveLen - 0.1;
+          rightArm.add(rForearm);
+        }
+        const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat);
+        rHand.position.y = -0.5;
+        rightArm.add(rHand);
+        charGroup.add(rightArm);
+
+        if (person.propType === 'laptop_hold') {
+          const laptopBase = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.02, 0.22),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 })
+          );
+          laptopBase.position.set(0.12, -0.46, 0.22);
+          leftArm.add(laptopBase);
+
+          const laptopScreen = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.21, 0.016),
+            new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.5, roughness: 0.3 })
+          );
+          laptopScreen.position.set(0.12, -0.35, 0.32);
+          laptopScreen.rotation.x = -0.25;
+          leftArm.add(laptopScreen);
+
+          leftArm.rotation.x = -0.72;
+          rightArm.rotation.x = -0.75;
+          rightArm.rotation.z = 0.25;
+        } else if (person.propType === 'spiral_notebook_left') {
+          rightArm.rotation.z = -0.22;
+          rightArm.rotation.x = 0.12;
+
+          const notebook = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.31, 0.025),
+            new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 })
+          );
+          notebook.position.set(0, -0.46, 0.18);
+          notebook.rotation.x = -0.68;
+          leftArm.add(notebook);
+
+          const spiralBinding = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.015, 0.015, 0.24, 8),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 })
+          );
+          spiralBinding.rotation.z = Math.PI / 2;
+          spiralBinding.position.set(0, -0.36, 0.29);
+          leftArm.add(spiralBinding);
+
+          leftArm.rotation.x = -0.68;
+        } else if (person.propType === 'papers_right') {
+          const papers = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.32, 0.03),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+          );
+          papers.position.set(0, -0.45, 0.18);
+          papers.rotation.x = -0.65;
+          papers.rotation.z = 0.15;
+          rightArm.add(papers);
+          rightArm.rotation.x = -0.65;
+          leftArm.rotation.x = -0.45;
+        } else if (person.propType === 'clipboard_right') {
+          const board = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.33, 0.022),
+            new THREE.MeshStandardMaterial({ color: 0x9c7a5b, roughness: 0.55 })
+          );
+          board.position.set(-0.04, -0.44, 0.18);
+          board.rotation.x = -0.55;
+          board.rotation.y = -0.25;
+          rightArm.add(board);
+
+          const clip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.09, 0.03, 0.03),
+            new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.8 })
+          );
+          clip.position.set(-0.04, -0.3, 0.26);
+          rightArm.add(clip);
+
+          rightArm.rotation.x = -0.62;
+          leftArm.rotation.x = -0.58;
+          leftArm.rotation.z = -0.35;
+        } else if (person.propType === 'clipboard_left') {
+          const board = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.33, 0.022),
+            new THREE.MeshStandardMaterial({ color: 0x9c7a5b, roughness: 0.55 })
+          );
+          board.position.set(0.04, -0.45, 0.18);
+          board.rotation.x = -0.65;
+          leftArm.add(board);
+
+          const sheet = new THREE.Mesh(
+            new THREE.BoxGeometry(0.21, 0.29, 0.026),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+          );
+          sheet.position.set(0.04, -0.45, 0.185);
+          sheet.rotation.x = -0.65;
+          leftArm.add(sheet);
+
+          leftArm.rotation.x = -0.65;
+        }
+
+        if (person.isAI) {
+          const holoRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.56, 0.015, 10, 40),
+            new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.65 })
+          );
+          holoRing.rotation.x = Math.PI / 2;
+          holoRing.position.y = 1.05;
+          charGroup.add(holoRing);
+          person._holoRing = holoRing;
+        }
+
+        const hitBox = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.55, 2.15, 12),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitBox.position.y = 1.08;
+        hitBox.userData = { characterId: person.id };
+        charGroup.add(hitBox);
+        clickableObjects.push(hitBox);
+
+        scene.add(charGroup);
+        characterMeshes[person.id] = {
+          root: charGroup,
+          head: headGroup,
+          leftArm,
+          rightArm,
+          torso,
+          ring,
+          data: person
+        };
+      });
+    }
+
+    function updateCharacterAnimations(elapsed) {
+      Object.values(characterMeshes).forEach((c, idx) => {
+        const phase = elapsed * 2.2 + idx * 1.1;
+        c.torso.position.y = 1.08 + Math.sin(phase) * 0.012;
+
+        switch (c.data.animType) {
+          case 'supervise':
+            c.head.rotation.y = Math.sin(elapsed * 0.95) * 0.28;
+            c.head.rotation.x = Math.sin(elapsed * 2.2) * 0.05;
+            c.leftArm.rotation.x = -0.58 + Math.sin(elapsed * 2.4) * 0.14;
+            break;
+
+          case 'coordinate':
+            c.head.rotation.x = 0.15 + Math.sin(elapsed * 2.0) * 0.05;
+            c.head.rotation.y = Math.sin(elapsed * 1.1) * 0.14;
+            c.leftArm.rotation.x = -0.65 + Math.sin(elapsed * 1.8) * 0.05;
+            break;
+
+          case 'read_notes':
+            c.head.rotation.x = 0.12 + Math.sin(elapsed * 1.9) * 0.05;
+            c.head.rotation.y = Math.sin(elapsed * 1.2) * 0.18;
+            c.leftArm.rotation.x = -0.45 + Math.sin(elapsed * 2.6) * 0.15;
+            break;
+
+          case 'type_work':
+            c.rightArm.rotation.x = -0.75 + Math.sin(elapsed * 10.0) * 0.06;
+            c.head.rotation.x = 0.16 + Math.sin(elapsed * 1.7) * 0.04;
+            break;
+
+          case 'ai_collaborate':
+            c.leftArm.rotation.x = -0.68 + Math.sin(elapsed * 2.0) * 0.06;
+            c.head.rotation.x = 0.14 + Math.sin(elapsed * 1.8) * 0.05;
+            c.head.rotation.y = Math.sin(elapsed * 1.2) * 0.2;
+            if (c.data._holoRing) {
+              c.data._holoRing.position.y = 1.0 + Math.sin(elapsed * 2.0) * 0.18;
+              c.data._holoRing.rotation.z = elapsed * 0.8;
+            }
+            break;
+
+          case 'executive':
+            c.head.rotation.y = Math.sin(elapsed * 0.65) * 0.28;
+            c.leftArm.rotation.z = 0.08;
+            c.rightArm.rotation.z = -0.08;
+            break;
+        }
+
+        if (selectedCharId === c.data.id) {
+          const s = 1.15 + Math.sin(elapsed * 5) * 0.12;
+          c.ring.scale.set(s, s, 1);
+          c.ring.material.opacity = 0.95;
+        } else {
+          c.ring.scale.set(1, 1, 1);
+          c.ring.material.opacity = c.data.isAI ? 0.72 : 0.42;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 10. UI DRAWERS, CHARACTER SVG AVATARS & PROFILE MODAL
+    // =========================================================================
+    function getCharacterAvatarSVG(id) {
+      const avatars = {
+        arissa: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#dbeafe"/>
+          <path d="M52 24 C66 22, 68 44, 60 52 C56 44, 54 34, 50 28 Z" fill="#382418"/>
+          <path d="M18 80 C18 60, 26 54, 40 54 C54 54, 62 60, 62 80 Z" fill="#2e6f9e"/>
+          <path d="M33 54 L40 68 L47 54" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="36" y="67" width="8" height="10" rx="1.5" fill="#ffffff"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#f3c5a2"/>
+          <circle cx="40" cy="34" r="14" fill="#f3c5a2"/>
+          <path d="M26 32 C26 18, 54 18, 54 32 C50 24, 30 24, 26 32 Z" fill="#382418"/>
+          <circle cx="35" cy="34" r="2" fill="#261710"/>
+          <circle cx="45" cy="34" r="2" fill="#261710"/>
+          <path d="M37 40 Q40 43 43 40" fill="none" stroke="#9f4a3c" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`,
+        arka: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#fce7f3"/>
+          <path d="M16 80 C16 60, 26 54, 40 54 C54 54, 64 60, 64 80 Z" fill="#b86b8e"/>
+          <path d="M33 54 L40 68 L47 54" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="36" y="67" width="8" height="10" rx="1.5" fill="#ffffff"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#f4c5a0"/>
+          <circle cx="40" cy="35" r="14" fill="#f4c5a0"/>
+          <path d="M25 32 C24 17, 56 17, 55 32 C52 24, 28 24, 25 32 Z" fill="#4a2e1d"/>
+          <circle cx="33" cy="21" r="5" fill="#4a2e1d"/>
+          <circle cx="42" cy="20" r="5.5" fill="#4a2e1d"/>
+          <circle cx="49" cy="23" r="4.5" fill="#4a2e1d"/>
+          <circle cx="35" cy="35" r="2" fill="#261710"/>
+          <circle cx="45" cy="35" r="2" fill="#261710"/>
+          <path d="M36 41 Q40 45 44 41" fill="none" stroke="#9f4a3c" stroke-width="2" stroke-linecap="round"/>
+        </svg>`,
+        kirana: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#ffedd5"/>
+          <path d="M23 32 L21 62 L59 62 L57 32 Z" fill="#3b2618"/>
+          <path d="M18 80 C18 60, 26 54, 40 54 C54 54, 62 60, 62 80 Z" fill="#f97316"/>
+          <polygon points="32,54 40,61 48,54" fill="#fef3c7"/>
+          <path d="M34 55 L40 68 L46 55" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="36" y="67" width="8" height="10" rx="1.5" fill="#ffffff"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#f2c29d"/>
+          <circle cx="40" cy="34" r="14" fill="#f2c29d"/>
+          <path d="M26 32 C26 17, 54 17, 54 32 C49 23, 31 23, 26 32 Z" fill="#3b2618"/>
+          <circle cx="35" cy="34" r="2" fill="#261710"/>
+          <circle cx="45" cy="34" r="2" fill="#261710"/>
+          <path d="M37 40 Q40 43 43 40" fill="none" stroke="#9f4a3c" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`,
+        musthzen: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#ede9fe"/>
+          <path d="M16 80 C16 60, 26 54, 40 54 C54 54, 64 60, 64 80 Z" fill="#8c68a6"/>
+          <polygon points="34,54 40,61 46,54" fill="#ffffff"/>
+          <path d="M33 54 L40 68 L47 54" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="36" y="67" width="8" height="10" rx="1.5" fill="#ffffff"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#f2c19c"/>
+          <circle cx="40" cy="34" r="14" fill="#f2c19c"/>
+          <path d="M26 31 C26 17, 54 17, 54 31 C50 23, 30 23, 26 31 Z" fill="#3b2618"/>
+          <path d="M28 38 C28 48, 52 48, 52 38" fill="none" stroke="#4a3222" stroke-width="2.2"/>
+          <path d="M36 39 Q40 37 44 39" fill="none" stroke="#4a3222" stroke-width="1.8"/>
+          <circle cx="35" cy="33" r="2" fill="#261710"/>
+          <circle cx="45" cy="33" r="2" fill="#261710"/>
+          <path d="M37 42 Q40 44 43 42" fill="none" stroke="#9f4a3c" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`,
+        sherly: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#ecfccb"/>
+          <path d="M22 32 C20 46, 22 60, 26 64 L54 64 C58 60, 60 46, 58 32 Z" fill="#3d281c"/>
+          <path d="M18 80 C18 60, 26 54, 40 54 C54 54, 62 60, 62 80 Z" fill="#6b8e4e"/>
+          <path d="M33 54 L40 68 L47 54" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+          <rect x="36" y="67" width="8" height="10" rx="1.5" fill="#ffffff"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#f4c7a5"/>
+          <circle cx="40" cy="34" r="14" fill="#f4c7a5"/>
+          <path d="M26 32 C26 18, 40 20, 40 24 C40 20, 54 18, 54 32 C50 24, 30 24, 26 32 Z" fill="#3d281c"/>
+          <circle cx="35" cy="34" r="2" fill="#261710"/>
+          <circle cx="45" cy="34" r="2" fill="#261710"/>
+          <path d="M37 40 Q40 43 43 40" fill="none" stroke="#9f4a3c" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`,
+        founder: `<svg viewBox="0 0 80 80" class="w-full h-full">
+          <rect width="80" height="80" rx="16" fill="#fef3c7"/>
+          <path d="M16 80 C16 60, 26 54, 40 54 C54 54, 64 60, 64 80 Z" fill="#1e293b"/>
+          <polygon points="33,54 40,72 47,54" fill="#ffffff"/>
+          <polygon points="38.5,56 41.5,56 42.5,72 40,75 37.5,72" fill="#d97706"/>
+          <rect x="36" y="45" width="8" height="11" rx="4" fill="#ebb892"/>
+          <circle cx="40" cy="34" r="14" fill="#ebb892"/>
+          <path d="M26 31 C26 17, 54 17, 54 31 C50 23, 30 23, 26 31 Z" fill="#261a12"/>
+          <circle cx="35" cy="34" r="2" fill="#261710"/>
+          <circle cx="45" cy="34" r="2" fill="#261710"/>
+          <path d="M37 40 Q40 43 43 40" fill="none" stroke="#9f4a3c" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`
+      };
+      return avatars[id] || '';
+    }
+
+    function populateUILists() {
+      const list = document.getElementById('team-activity-list');
+      list.innerHTML = PERSONNEL_DATA.map(p => `
+        <div onclick="focusCharacter('${p.id}')" class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/5 hover:border-amber-400/40 transition cursor-pointer">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl overflow-hidden shadow-md flex-shrink-0 border border-white/20">
+                ${getCharacterAvatarSVG(p.id)}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-white truncate">${p.name}</p>
+                <p class="text-[10px] text-zinc-400 truncate">${p.role.split('—')[0]}</p>
+              </div>
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0" style="background:${p.statusColor}25; color:${p.statusColor}; border:1px solid ${p.statusColor}50">
+              ${p.status}
+            </span>
+          </div>
+          <p class="text-[10px] text-zinc-300/85 truncate mb-1.5">${p.activity}</p>
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <div class="h-full rounded-full" style="width:${p.progress}%; background:${p.statusColor}"></div>
+            </div>
+            <span class="text-[10px] font-bold text-zinc-300">${p.progress}%</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openProfileModal(person) {
+      const modal = document.getElementById('profile-modal');
+      const backdrop = document.getElementById('profile-backdrop');
+      const card = document.getElementById('profile-card');
+
+      const avatarEl = document.getElementById('prof-avatar');
+      avatarEl.className = `w-16 h-16 rounded-2xl overflow-hidden shadow-lg flex-shrink-0 border-2 border-white/30`;
+      avatarEl.innerHTML = getCharacterAvatarSVG(person.id);
+
+      document.getElementById('prof-badge').textContent = person.status;
+      document.getElementById('prof-room-tag').innerHTML = `<i class="fa-solid fa-location-dot mr-1"></i>${person.roomName}`;
+      document.getElementById('prof-name').textContent = person.name;
+      document.getElementById('prof-role').textContent = person.role;
+      document.getElementById('prof-activity').textContent = person.activity;
+      document.getElementById('prof-progress-text').textContent = `${person.progress}%`;
+      document.getElementById('prof-progress-bar').style.width = `${person.progress}%`;
+      document.getElementById('prof-desc').innerHTML = `
+        <span class="inline-block text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/25 px-2.5 py-0.5 rounded-full mb-2">
+          <i class="fa-solid fa-id-badge mr-1"></i>${person.outfitTag}
+        </span><br/>
+        ${person.description}
+      `;
+
+      const replyBox = document.getElementById('prof-chat-reply');
+      replyBox.classList.add('hidden');
+      document.getElementById('prof-chat-input').value = '';
+      document.getElementById('prof-chat-input').placeholder = `Berdiskusi dengan ${person.shortName}...`;
+
+      modal.classList.remove('pointer-events-none', 'opacity-0');
+      backdrop.classList.remove('pointer-events-none');
+      card.classList.remove('pointer-events-none', 'scale-95');
+      card.classList.add('scale-100');
+    }
+
+    function closeProfileModal() {
+      const modal = document.getElementById('profile-modal');
+      const backdrop = document.getElementById('profile-backdrop');
+      const card = document.getElementById('profile-card');
+
+      modal.classList.add('pointer-events-none', 'opacity-0');
+      backdrop.classList.add('pointer-events-none');
+      card.classList.add('pointer-events-none', 'scale-95');
+      card.classList.remove('scale-100');
+    }
+
+    function interactWithCharacter() {
+      const input = document.getElementById('prof-chat-input');
+      const query = input.value.trim();
+      const person = PERSONNEL_DATA.find(p => p.id === selectedCharId);
+      if (!person) return;
+
+      const replyBox = document.getElementById('prof-chat-reply');
+      const randomReply = person.aiReplies[Math.floor(Math.random() * person.aiReplies.length)];
+      const prefix = query ? `<div class="text-[10px] text-amber-300/80 mb-1">Anda: "${escapeHtml(query)}"</div>` : '';
+      
+      replyBox.innerHTML = `${prefix}<strong>${person.shortName}:</strong> ${randomReply}`;
+      replyBox.classList.remove('hidden');
+      input.value = '';
+    }
+
+    function toggleActivityDrawer() {
+      const drawer = document.getElementById('activity-drawer');
+      const isHidden = drawer.classList.contains('hidden');
+      if (isHidden) {
+        drawer.classList.remove('hidden');
+      } else {
+        drawer.classList.add('hidden');
+      }
+    }
+
+    let briefMinimized = false;
+    function toggleBriefMinimize() {
+      briefMinimized = !briefMinimized;
+      const body = document.getElementById('brief-body');
+      const btn = document.getElementById('brief-min-btn');
+      body.classList.toggle('hidden', briefMinimized);
+      btn.innerHTML = briefMinimized ? '<i class="fa-solid fa-plus"></i>' : '<i class="fa-solid fa-minus"></i>';
+    }
+
+    function sendOwnerBrief() {
+      const input = document.getElementById('owner-brief-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      let responder = PERSONNEL_DATA.find(p => p.id === 'sherly');
+      const lower = text.toLowerCase();
+      if (lower.includes('produksi') || lower.includes('video') || lower.includes('render') || lower.includes('kamera') || lower.includes('musthzen')) {
+        responder = PERSONNEL_DATA.find(p => p.id === 'musthzen');
+      } else if (lower.includes('strategi') || lower.includes('riset') || lower.includes('bisnis') || lower.includes('kirana')) {
+        responder = PERSONNEL_DATA.find(p => p.id === 'kirana');
+      } else if (lower.includes('kreatif') || lower.includes('desain') || lower.includes('cerita') || lower.includes('arissa')) {
+        responder = PERSONNEL_DATA.find(p => p.id === 'arissa');
+      } else if (lower.includes('arka') || lower.includes('ai') || lower.includes('ide')) {
+        responder = PERSONNEL_DATA.find(p => p.id === 'arka');
+      }
+
+      const replyText = responder.aiReplies[Math.floor(Math.random() * responder.aiReplies.length)];
+      BRIEF_HISTORY.unshift({
+        sender: 'Founder',
+        text,
+        responder: `${responder.name} • ${responder.role.split('—')[0]}`,
+        reply: replyText
+      });
+
+      const respBox = document.getElementById('brief-response-box');
+      document.getElementById('brief-responder-name').textContent = `${responder.name} • ${responder.role.split('—')[0]}`;
+      document.getElementById('brief-response-text').textContent = replyText;
+      respBox.classList.remove('hidden');
+
+      input.value = '';
+      glideCameraTo(responder.cameraOffset, responder.lookAtOffset, responder.shortName);
+    }
+
+    function openNavModal(tab) {
+      const modal = document.getElementById('nav-modal');
+      const backdrop = document.getElementById('nav-modal-backdrop');
+      const card = document.getElementById('nav-modal-card');
+      const title = document.getElementById('nav-modal-title');
+      const content = document.getElementById('nav-modal-content');
+
+      if (tab === 'rooms') {
+        title.innerHTML = '<i class="fa-solid fa-cubes mr-2"></i>Ruangan AK Productions';
+        content.innerHTML = ROOMS_DATA.map(r => `
+          <div onclick="focusRoom('${r.id}')" class="p-3 rounded-2xl bg-white/[0.05] hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 transition cursor-pointer flex items-center justify-between gap-3">
+            <div>
+              <h4 class="text-xs font-bold text-white">${r.title}</h4>
+              <p class="text-[11px] text-zinc-400 mt-0.5">${r.subtitle}</p>
+            </div>
+            <span class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center flex-shrink-0">
+              <i class="fa-solid fa-arrow-right text-xs"></i>
+            </span>
+          </div>
+        `).join('');
+      } else if (tab === 'team') {
+        title.innerHTML = '<i class="fa-solid fa-users mr-2"></i>Personel & AI Agent AK Productions';
+        content.innerHTML = PERSONNEL_DATA.map(p => `
+          <div onclick="focusCharacter('${p.id}')" class="p-3 rounded-2xl bg-white/[0.05] hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 transition cursor-pointer flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl overflow-hidden shadow-md flex-shrink-0 border border-white/20">
+              ${getCharacterAvatarSVG(p.id)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <h4 class="text-xs font-bold text-white truncate">${p.name}</h4>
+              <p class="text-[11px] text-amber-300 truncate">${p.role}</p>
+              <p class="text-[10px] text-zinc-400 truncate mt-0.5">${p.roomName}</p>
+            </div>
+            <i class="fa-solid fa-location-crosshairs text-zinc-400"></i>
+          </div>
+        `).join('');
+      } else if (tab === 'briefs') {
+        title.innerHTML = '<i class="fa-solid fa-clipboard-check mr-2"></i>Log Arahan Owner Brief';
+        content.innerHTML = BRIEF_HISTORY.map(b => `
+          <div class="p-3 rounded-2xl bg-white/[0.05] border border-white/10 space-y-1.5">
+            <div class="text-[11px] text-amber-300 font-semibold">Founder: "${escapeHtml(b.text)}"</div>
+            <div class="text-[11px] text-zinc-200 bg-black/30 p-2 rounded-xl">
+              <strong class="text-emerald-400">${b.responder}:</strong> ${escapeHtml(b.reply)}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      modal.classList.remove('pointer-events-none', 'opacity-0');
+      backdrop.classList.remove('pointer-events-none');
+      card.classList.remove('pointer-events-none', 'scale-95');
+      card.classList.add('scale-100');
+    }
+
+    function closeNavModal() {
+      const modal = document.getElementById('nav-modal');
+      const backdrop = document.getElementById('nav-modal-backdrop');
+      const card = document.getElementById('nav-modal-card');
+
+      modal.classList.add('pointer-events-none', 'opacity-0');
+      backdrop.classList.add('pointer-events-none');
+      card.classList.add('pointer-events-none', 'scale-95');
+      card.classList.remove('scale-100');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // =========================================================================
+    // 11. ANIMATION LOOP & RESIZE HANDLER
+    // =========================================================================
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      if (cameraTransition.active) {
+        camera.position.lerp(cameraTransition.targetPos, 0.065);
+        controls.target.lerp(cameraTransition.targetLookAt, 0.065);
+        if (
+          camera.position.distanceTo(cameraTransition.targetPos) < 0.08 &&
+          controls.target.distanceTo(cameraTransition.targetLookAt) < 0.08
+        ) {
+          cameraTransition.active = false;
+        }
+      }
+
+      controls.update();
+      updateCharacterAnimations(elapsed);
+
+      if (elevatorCabin) {
+        const desiredY = elevatorTargetFloor === 2 ? 4.38 : 0.22;
+        elevatorCurrentY += (desiredY - elevatorCurrentY) * 0.045;
+        elevatorCabin.position.y = elevatorCurrentY;
+
+        const elevLabel = floatingElements.find(f => f.roomId === 'glass_elevator');
+        if (elevLabel) {
+          elevLabel.pos3D.y = elevatorCurrentY + 2.85;
+        }
+      }
+
+      updateFloatingLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', () => {
+      if (window.innerWidth < 640) {
+        document.getElementById('activity-drawer').classList.add('hidden');
+      }
+      initThree();
+    });
+  </script>
+</body>
+</html>
